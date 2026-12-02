@@ -5,12 +5,14 @@ import time
 from collections.abc import Generator
 from contextlib import contextmanager
 from typing import Any
+from urllib.parse import quote_plus
 
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import event, pool
 from sqlalchemy.engine import Engine, create_engine
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
+from uncode.tenancy.rls import register_rls_session_hooks
 
 from onyx.configs.app_configs import (
     DB_READONLY_PASSWORD,
@@ -120,10 +122,14 @@ def build_connection_string(
     use_iam_auth: bool = USE_IAM_AUTH,
     region: str = "us-west-2",  # noqa: ARG001
 ) -> str:
+    encoded_user = quote_plus(user)
+    encoded_password = quote_plus(password)
     if use_iam_auth:
-        base_conn_str = f"postgresql+{db_api}://{user}@{host}:{port}/{db}"
+        base_conn_str = f"postgresql+{db_api}://{encoded_user}@{host}:{port}/{db}"
     else:
-        base_conn_str = f"postgresql+{db_api}://{user}:{password}@{host}:{port}/{db}"
+        base_conn_str = (
+            f"postgresql+{db_api}://{encoded_user}:{encoded_password}@{host}:{port}/{db}"
+        )
 
     # For asyncpg, do not include application_name in the connection string
     if app_name and db_api != "asyncpg":
@@ -293,6 +299,7 @@ class SqlEngine:
             logger.info("Creating engine with kwargs: %s", final_engine_kwargs)
             # echo=True here for inspecting all emitted db queries
             engine = create_engine(connection_string, **final_engine_kwargs)
+            register_rls_session_hooks(engine)
 
             if use_iam:
                 event.listen(engine, "do_connect", provide_iam_token)
@@ -362,6 +369,7 @@ class SqlEngine:
             logger.info("Creating engine with kwargs: %s", final_engine_kwargs)
             # echo=True here for inspecting all emitted db queries
             engine = create_engine(connection_string, **final_engine_kwargs)
+            register_rls_session_hooks(engine)
 
             if USE_IAM_AUTH:
                 event.listen(engine, "do_connect", provide_iam_token)

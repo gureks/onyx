@@ -2,6 +2,7 @@ import functools
 import importlib
 import importlib.util
 import inspect
+import os
 from importlib.machinery import ModuleSpec
 from typing import Any, TypeVar
 
@@ -38,6 +39,11 @@ global_version = OnyxVersion()
 def is_ee_available() -> bool:
     """Whether this build ships the Enterprise Edition code. The MIT-only mirror
     strips `ee.onyx` and keeps a bare `ee` package."""
+    if (
+        os.environ.get("ENABLE_PAID_ENTERPRISE_EDITION_FEATURES", "").lower()
+        == "false"
+    ):
+        return False
     try:
         spec: ModuleSpec | None = importlib.util.find_spec("ee.onyx")
     except ModuleNotFoundError:

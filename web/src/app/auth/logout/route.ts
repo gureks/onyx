@@ -20,21 +20,19 @@ export const POST = async (request: NextRequest) => {
   // Set-Cookie from FastAPI never reaches the browser since logoutSS is a
   // server-to-server fetch.
   const cookiesToDelete = [SERVER_SIDE_ONLY__AUTH_COOKIE_NAME];
-  const cookieOptions = {
-    path: "/",
-    secure: process.env.NODE_ENV === "production",
-    httpOnly: true,
-    sameSite: "lax" as const,
-  };
+  const isSecure =
+    (process.env.WEB_DOMAIN || "").startsWith("https") ||
+    request.nextUrl.protocol === "https:";
+  const cookieAttributes = `path=/; HttpOnly; SameSite=Lax${
+    isSecure ? "; Secure" : ""
+  }`;
 
   const headers = new Headers();
 
   cookiesToDelete.forEach((cookieName) => {
     headers.append(
       "Set-Cookie",
-      `${cookieName}=; Max-Age=0; ${Object.entries(cookieOptions)
-        .map(([key, value]) => `${key}=${value}`)
-        .join("; ")}`
+      `${cookieName}=; Max-Age=0; ${cookieAttributes}`
     );
   });
 

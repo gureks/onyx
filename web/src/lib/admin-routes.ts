@@ -181,6 +181,16 @@ export const ADMIN_ROUTES = {
     requiredTier: null,
     visibleWhen: null,
   },
+  BRANDING: {
+    path: "/admin/branding",
+    icon: SvgPaintBrush,
+    title: "Branding & White-Label",
+    sidebarLabel: "Branding",
+    requiredPermission: Permission.FULL_ADMIN_PANEL_ACCESS,
+    section: "",
+    requiredTier: null,
+    visibleWhen: null,
+  },
   LLM_GATEWAY: {
     path: "/admin/llm-gateway",
     featureKey: PlaygroundRestrictedFeature.LLM_GATEWAY,

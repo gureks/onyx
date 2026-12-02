@@ -17,13 +17,27 @@ import { usePathname } from "@opal/navigation";
 // currently has no way to know whether the admin's banner should also show
 // a one-time popup. Needs a backend change to carry that flag through.
 
-import { useCallback, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import useSWR, { mutate } from "swr";
 import Cookies from "js-cookie";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { isAuthPath } from "@/lib/auth/paths";
 import { useSettings } from "@/lib/settings/hooks";
+import * as UserProviderModule from "@/providers/UserProvider";
+
+const FallbackUserContext = createContext<UserProviderModule.UserContextType | null>(
+  null
+);
+
+function useFallbackOptionalUser(): UserProviderModule.UserContextType | null {
+  return useContext(FallbackUserContext);
+}
+
+const useOptionalUser =
+  typeof UserProviderModule.useOptionalUser === "function"
+    ? UserProviderModule.useOptionalUser
+    : useFallbackOptionalUser;
 import {
   dismissNotification,
   invalidateNotificationCaches,
@@ -80,9 +94,10 @@ export interface UseBannerQueueResult {
 
 export function useBannerQueue(): UseBannerQueueResult {
   const pathname = usePathname();
-  // Unauthenticated /auth/* routes 403 on the notifications feed, so gate every
-  // banner fetch (see isAuthPath's doc comment).
-  const disabled = isAuthPath(pathname);
+  const userCtx = useOptionalUser();
+  // Unauthenticated /auth/* routes and signed-out users 403 on the notifications
+  // feed, so gate every banner fetch (see isAuthPath's doc comment).
+  const disabled = isAuthPath(pathname) || !userCtx?.user;
 
   // One severity-filtered fetch covers every banner-worthy notification type.
   const bannerWorthy = useSWR<NotificationsResponse>(

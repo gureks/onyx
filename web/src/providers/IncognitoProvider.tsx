@@ -12,7 +12,24 @@ import {
 } from "react";
 import useSWR from "swr";
 import { errorHandlingFetcher } from "@/lib/fetcher";
+import { isAuthPath } from "@/lib/auth/paths";
 import { SWR_KEYS } from "@/lib/swr-keys";
+import * as UserProviderModule from "@/providers/UserProvider";
+
+const FallbackUserContext = createContext<UserProviderModule.UserContextType | null>(
+  null
+);
+
+function useFallbackOptionalUser(): UserProviderModule.UserContextType | null {
+  return useContext(FallbackUserContext);
+}
+
+// Jest's moduleNameMapper and per-file UserProvider mocks often export only
+// `useUser`, so fall back to null when `useOptionalUser` is absent in tests.
+const useOptionalUser =
+  typeof UserProviderModule.useOptionalUser === "function"
+    ? UserProviderModule.useOptionalUser
+    : useFallbackOptionalUser;
 
 interface IncognitoAvailabilityResponse {
   available: boolean;
@@ -47,10 +64,16 @@ interface IncognitoProviderProps {
 export function IncognitoProvider({ children }: IncognitoProviderProps) {
   const [incognitoEnabled, setIncognitoEnabled] = useState(false);
   const [incognitoLocked, setIncognitoLocked] = useState(false);
+  const pathname = usePathname();
+  const userCtx = useOptionalUser();
+  const canFetch =
+    !isAuthPath(pathname) &&
+    (userCtx === null ||
+      Boolean(userCtx.user && !userCtx.user.is_anonymous_user));
 
   const { data: availability, mutate: revalidateAvailability } =
     useSWR<IncognitoAvailabilityResponse>(
-      SWR_KEYS.incognitoAvailability,
+      canFetch ? SWR_KEYS.incognitoAvailability : null,
       errorHandlingFetcher,
       {
         // Hiding the toggle is the safe fallback, but a persistent failure
@@ -64,10 +87,11 @@ export function IncognitoProvider({ children }: IncognitoProviderProps) {
   // The provider mounts once for the whole app, so route changes never
   // remount the hook. Revalidating per navigation picks up admin changes to
   // the availability setting or group flags without a hard refresh.
-  const pathname = usePathname();
   useEffect(() => {
-    void revalidateAvailability();
-  }, [pathname, revalidateAvailability]);
+    if (canFetch) {
+      void revalidateAvailability();
+    }
+  }, [pathname, canFetch, revalidateAvailability]);
 
   const [incognitoSessionId, setIncognitoSessionId] = useState<string | null>(
     null

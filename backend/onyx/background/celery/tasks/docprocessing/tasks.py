@@ -171,6 +171,7 @@ from onyx.utils.logger import setup_logger
 from onyx.utils.middleware import make_randomized_onyx_request_id
 from onyx.utils.telemetry import mt_cloud_telemetry
 from shared_configs.configs import (
+    DISABLE_MODEL_SERVER,
     INDEXING_MODEL_SERVER_HOST,
     INDEXING_MODEL_SERVER_PORT,
     MULTI_TENANT,
@@ -1335,9 +1336,16 @@ def check_for_indexing(self: Task, *, tenant_id: str) -> int | None:
         with get_session_with_current_tenant() as db_session:
             old_search_settings = check_and_perform_index_swap(db_session=db_session)
             current_search_settings = get_current_search_settings(db_session)
+            from onyx.document_index.factory import is_uncode_lightrag_index_enabled
+
             # So that the first time users aren't surprised by really slow speed of first
             # batch of documents indexed
-            if current_search_settings.provider_type is None and not MULTI_TENANT:
+            if (
+                current_search_settings.provider_type is None
+                and not MULTI_TENANT
+                and not DISABLE_MODEL_SERVER
+                and not is_uncode_lightrag_index_enabled()
+            ):
                 if old_search_settings:
                     embedding_model = EmbeddingModel.from_db_model(
                         search_settings=current_search_settings,

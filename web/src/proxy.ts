@@ -161,9 +161,14 @@ export async function proxy(request: NextRequest) {
     }
   }
 
-  // Enterprise Edition: Rewrite EE-specific routes to /ee prefix. The /ee
-  // layout turns away a deployment whose license does not cover them.
-  if (EE_ROUTES.some((route) => pathname.startsWith(route))) {
+  // Enterprise Edition: Rewrite EE-specific routes to /ee prefix when enabled.
+  // The /ee layout turns away a deployment whose license does not cover them.
+  const eeExplicitlyDisabled =
+    process.env.NEXT_PUBLIC_ENABLE_PAID_EE_FEATURES?.toLowerCase() === "false";
+  if (
+    !eeExplicitlyDisabled &&
+    EE_ROUTES.some((route) => pathname.startsWith(route))
+  ) {
     const newUrl = new URL(`/ee${pathname}`, request.url);
     return withSecurityHeaders(
       NextResponse.rewrite(newUrl, { request: { headers: requestHeaders } })

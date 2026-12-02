@@ -83,6 +83,7 @@ from onyx.utils.text_processing import remove_invalid_unicode_chars
 from onyx.utils.timing import log_function_time
 from shared_configs.configs import (
     API_BASED_EMBEDDING_TIMEOUT,
+    DISABLE_MODEL_SERVER,
     DOC_EMBEDDING_CONTEXT_SIZE,
     INDEXING_ONLY,
     MODEL_SERVER_CONNECT_TIMEOUT,
@@ -1214,13 +1215,25 @@ class EmbeddingModel:
                                     ).result(),
                                 )
                     else:
-                        # For local models, use model server.
-                        response = self._make_model_server_request(
-                            embed_request,
-                            tenant_id=tenant_id,
-                            request_id=request_id,
-                            policy=policy,
+                        from onyx.document_index.factory import (
+                            is_uncode_lightrag_index_enabled,
                         )
+
+                        if DISABLE_MODEL_SERVER and is_uncode_lightrag_index_enabled():
+                            response = EmbedResponse(
+                                embeddings=[
+                                    [0.0] * (self.reduced_dimension or 384)
+                                    for _ in text_batch
+                                ]
+                            )
+                        else:
+                            # For local models, use model server.
+                            response = self._make_model_server_request(
+                                embed_request,
+                                tenant_id=tenant_id,
+                                request_id=request_id,
+                                policy=policy,
+                            )
                 success = True
             finally:
                 processing_time = time.monotonic() - start_time
@@ -1488,6 +1501,13 @@ class RerankingModel:
                 finally:
                     loop.close()
             else:
+                from onyx.document_index.factory import (
+                    is_uncode_lightrag_index_enabled,
+                )
+
+                if DISABLE_MODEL_SERVER and is_uncode_lightrag_index_enabled():
+                    return [0.0 for _ in passages]
+
                 # For local models, use model server
                 if self.rerank_server_endpoint is None:
                     raise ValueError(

@@ -482,6 +482,14 @@ def cloud_monitor_celery_pidbox(
     queue=OnyxCeleryQueues.MONITORING,
 )
 def monitor_opensearch_resources(*, tenant_id: str | None = None) -> None:  # noqa: ARG001
+    from onyx.document_index.factory import is_uncode_lightrag_index_enabled
+
+    if is_uncode_lightrag_index_enabled():
+        task_logger.debug(
+            "UNCODE_USE_LIGHTRAG_INDEX is set — skipping OpenSearch resource health check."
+        )
+        return
+
     refresh_resource_health()
     try:
         # EE: tells full admins about critical cluster issues.

@@ -13,8 +13,9 @@ import {
   QueryHistoryType,
   Settings,
 } from "@/lib/settings/types";
-import { EE_ENABLED } from "@/lib/constants";
+import { EE_ENABLED, EE_EXPLICITLY_DISABLED } from "@/lib/constants";
 import { DEFAULT_LOCALE } from "@/i18n/config";
+import { useOptionalUncodeBrand } from "@/uncode/branding/BrandProvider";
 
 const SETTINGS_ERROR_RETRY_INTERVAL = 5_000;
 
@@ -61,16 +62,18 @@ function logoBusterFor(settings: EnterpriseSettings): number {
 }
 
 export function useSettings(): AppSettings {
-  // Skip core settings on /auth/* routes: unauthenticated callers 403 there, and
-  // the login shell only needs enterprise-derived `appName` (fetched below).
-  const onAuthPath = isAuthPath(usePathname());
+  // Skip core settings on /auth/* routes and "/": unauthenticated callers 403 there,
+  // and the login shell only needs enterprise-derived `appName` (fetched below).
+  const pathname = usePathname();
+  const onAuthPath = isAuthPath(pathname);
+  const uncodeBrand = useOptionalUncodeBrand();
 
   const {
     data: rawSettings,
     error: settingsError,
     isLoading: settingsLoading,
   } = useSWR<Settings>(
-    onAuthPath ? null : SWR_KEYS.settings,
+    onAuthPath || pathname === "/" ? null : SWR_KEYS.settings,
     errorHandlingFetcher,
     {
       revalidateOnFocus: false,
@@ -83,11 +86,14 @@ export function useSettings(): AppSettings {
 
   const core = rawSettings ?? DEFAULT_SETTINGS;
   // Auth pages need branding pre-sign-in but standard web images lack the EE
-  // flag, so probe the endpoint.
+  // flag, so probe the endpoint unless EE is explicitly disabled.
   const shouldFetchEnterprise =
-    EE_ENABLED ||
-    onAuthPath ||
-    (!settingsLoading && !settingsError && core.ee_features_enabled !== false);
+    !EE_EXPLICITLY_DISABLED &&
+    (EE_ENABLED ||
+      onAuthPath ||
+      (!settingsLoading &&
+        !settingsError &&
+        core.ee_features_enabled !== false));
 
   const {
     data: enterprise,
@@ -118,10 +124,13 @@ export function useSettings(): AppSettings {
   return {
     ...core,
     enterprise: enterprise ?? null,
-    appName: enterprise?.application_name?.trim() || "Onyx",
+    appName:
+      enterprise?.application_name?.trim() ||
+      uncodeBrand?.brand.app_name?.trim() ||
+      "Onyx",
     logoUrl: enterprise?.use_custom_logo
       ? `/api/enterprise-settings/logo?v=${logoBuster}`
-      : null,
+      : uncodeBrand?.brand.logo_url || null,
     vectorDbEnabled:
       !settingsLoading && !settingsError && core.vector_db_enabled !== false,
     isLoading:

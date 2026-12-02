@@ -10816,6 +10816,32 @@
         },
         "dismiss": "Dispensar"
       }
+    },
+    "branding": {
+      "title": "Branding & White-Label",
+      "description": "Configure your organization app name, logo, favicon, theme colors, and custom domain.",
+      "orgIdLabel": "Organization ID",
+      "orgIdPlaceholder": "default",
+      "appNameLabel": "App Name",
+      "appNamePlaceholder": "Uncode",
+      "logoUrlLabel": "Logo URL",
+      "logoUrlPlaceholder": "https://example.com/logo.png",
+      "faviconUrlLabel": "Favicon URL",
+      "faviconUrlPlaceholder": "https://example.com/favicon.ico",
+      "primaryColorLabel": "Primary Color",
+      "primaryColorPlaceholder": "#2563EB",
+      "secondaryColorLabel": "Secondary Color",
+      "secondaryColorPlaceholder": "#0F172A",
+      "customDomainLabel": "Custom Domain",
+      "customDomainPlaceholder": "localhost or docs.yourcompany.com",
+      "saveButton": "Save Branding",
+      "savingButton": "Saving...",
+      "resetButton": "Reset to Default",
+      "savedMessage": "White-label branding saved and applied.",
+      "resetMessage": "Branding reset to Uncode defaults.",
+      "appNameRequired": "App Name is required.",
+      "invalidPrimaryColor": "Primary Color must be a valid 6-digit hex color (e.g. #2563EB).",
+      "invalidSecondaryColor": "Secondary Color must be a valid 6-digit hex color (e.g. #0F172A)."
     }
   },
   "agents": {
@@ -11310,7 +11336,7 @@
         "label": "Criar nova organização"
       },
       "createTeamOption": {
-        "text": "Criar uma nova equipe do Onyx"
+        "text": "Criar uma nova equipe do {appName}"
       },
       "differentEmailPrompt": {
         "text": "Tem uma conta com outro e-mail?"
@@ -11319,10 +11345,10 @@
         "title": "Conta não encontrada"
       },
       "inviteOption": {
-        "text": "Ser convidado para uma equipe do Onyx existente"
+        "text": "Ser convidado para uma equipe do {appName} existente"
       },
       "notFound": {
-        "description": "Não encontramos sua conta em nossos registros. Para acessar o Onyx, você precisa de uma destas opções:"
+        "description": "Não encontramos sua conta em nossos registros. Para acessar o {appName}, você precisa de uma destas opções:"
       },
       "signInLink": {
         "label": "Entrar"

@@ -1,4 +1,8 @@
 /**
+ * @jest-environment node
+ */
+
+/**
  * The logout route proxies to the backend and must expire the auth cookie
  * whether the backend logout succeeds, fails, or cannot be reached.
  */
@@ -73,5 +77,60 @@ describe("logout route", () => {
 
     expect(response.status).toBe(204);
     expectAuthCookieCleared(response);
+  });
+});
+
+describe("auth/logout Set-Cookie formatting on HTTP vs HTTPS", () => {
+  const originalWebDomain = process.env.WEB_DOMAIN;
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    if (originalWebDomain === undefined) {
+      delete process.env.WEB_DOMAIN;
+    } else {
+      process.env.WEB_DOMAIN = originalWebDomain;
+    }
+  });
+
+  test("omits Secure attribute on HTTP requests without HTTPS WEB_DOMAIN", async () => {
+    process.env.WEB_DOMAIN = "http://localhost:3000";
+    jest
+      .spyOn(global, "fetch")
+      .mockResolvedValue(new Response(null, { status: 204 }));
+
+    const request = new NextRequest("http://localhost:3000/auth/logout", {
+      method: "POST",
+    });
+    const response = await logout(request);
+    const setCookie = response.headers.getSetCookie()[0] ?? "";
+
+    expect(setCookie).toContain(`${SERVER_SIDE_ONLY__AUTH_COOKIE_NAME}=;`);
+    expect(setCookie).toContain("Max-Age=0");
+    expect(setCookie).toContain("path=/");
+    expect(setCookie).toContain("HttpOnly");
+    expect(setCookie).toContain("SameSite=Lax");
+    expect(setCookie).not.toContain("Secure");
+    expect(setCookie).not.toContain("secure=true");
+    expect(setCookie).not.toContain("httpOnly=true");
+  });
+
+  test("includes Secure attribute on HTTPS requests", async () => {
+    process.env.WEB_DOMAIN = "https://uncode.example.com";
+    jest
+      .spyOn(global, "fetch")
+      .mockResolvedValue(new Response(null, { status: 204 }));
+
+    const request = new NextRequest("https://uncode.example.com/auth/logout", {
+      method: "POST",
+    });
+    const response = await logout(request);
+    const setCookie = response.headers.getSetCookie()[0] ?? "";
+
+    expect(setCookie).toContain(`${SERVER_SIDE_ONLY__AUTH_COOKIE_NAME}=;`);
+    expect(setCookie).toContain("Max-Age=0");
+    expect(setCookie).toContain("path=/");
+    expect(setCookie).toContain("HttpOnly");
+    expect(setCookie).toContain("SameSite=Lax");
+    expect(setCookie).toContain("Secure");
   });
 });

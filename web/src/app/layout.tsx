@@ -4,6 +4,8 @@ import type { Metadata } from "next";
 import { GTM_ENABLED, MODAL_ROOT_ID } from "@/lib/constants";
 import { generateFaviconMetadata } from "@/lib/app/svcSS";
 import AppProvider from "@/providers/AppProvider";
+import { UncodeAuthProvider } from "@/uncode/auth/UncodeAuthProvider";
+import { BrandProvider } from "@/uncode/branding/BrandProvider";
 import { PHProvider } from "./providers";
 import {
   PostHogPageTracker,
@@ -232,25 +234,29 @@ export default async function Layout({ children }: LayoutProps) {
                   <TooltipProvider>
                     <PHProvider>
                       <SWRConfigProvider>
-                        <AppHealthBanner />
-                        <BannerQueue />
                         <AuthenticationShell>
-                          <AppProvider>
-                            <PostHogRuntimeInitializer />
-                            <CustomAnalyticsScript />
-                            <PostHogPageTracker />
-                            <div
-                              id={MODAL_ROOT_ID}
-                              className="h-screen w-screen"
-                            >
-                              <ProductGatingWrapper>
-                                {children}
-                              </ProductGatingWrapper>
-                            </div>
-                            <WebVitals />
-                            {process.env.NEXT_PUBLIC_ENABLE_STATS ===
-                              "true" && <StatsOverlayLoader />}
-                          </AppProvider>
+                          <UncodeAuthProvider>
+                            <BrandProvider>
+                              <AppProvider>
+                                <AppHealthBanner />
+                                <BannerQueue />
+                                <PostHogRuntimeInitializer />
+                                <CustomAnalyticsScript />
+                                <PostHogPageTracker />
+                                <div
+                                  id={MODAL_ROOT_ID}
+                                  className="h-screen w-screen"
+                                >
+                                  <ProductGatingWrapper>
+                                    {children}
+                                  </ProductGatingWrapper>
+                                </div>
+                                <WebVitals />
+                                {process.env.NEXT_PUBLIC_ENABLE_STATS ===
+                                  "true" && <StatsOverlayLoader />}
+                              </AppProvider>
+                            </BrandProvider>
+                          </UncodeAuthProvider>
                         </AuthenticationShell>
                       </SWRConfigProvider>
                     </PHProvider>

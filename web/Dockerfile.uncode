@@ -1,0 +1,265 @@
+####################################################################################################
+# Uncode Web Dockerfile (MIT-only Onyx Web + Build-Stage-Only EE Stubs)
+#
+# Built with context `onyx/web`. Strips src/ee/ and src/app/ee/ in the builder stage and generates
+# minimal no-op stubs ONLY inside the Docker build container for the 7 non-EE static @/ee/* and
+# @/app/ee/* imports so `next build` succeeds without shipping any proprietary EE code.
+####################################################################################################
+ARG BASE_IMAGE_REGISTRY=docker.io
+
+ARG NODE_BUILDER_IMAGE=${BASE_IMAGE_REGISTRY}/library/node:24-trixie-slim@sha256:af02d57b57719b9657a45199a79264a9437940cd55b3c7b3fc99615654f124a0
+ARG NODE_RUNTIME_IMAGE=${BASE_IMAGE_REGISTRY}/library/node:24-trixie-slim@sha256:af02d57b57719b9657a45199a79264a9437940cd55b3c7b3fc99615654f124a0
+
+FROM ${BASE_IMAGE_REGISTRY}/oven/bun:1@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18 AS bun_source
+
+FROM ${NODE_BUILDER_IMAGE} AS builder
+COPY --from=bun_source /usr/local/bin/bun /usr/local/bin/bun
+COPY --from=bun_source /usr/local/bin/bunx /usr/local/bin/bunx
+WORKDIR /app
+
+COPY package.json bun.lock tsconfig.json ./
+COPY lib/opal/ ./lib/opal/
+COPY lib/shared/ ./lib/shared/
+
+RUN bun install --frozen-lockfile
+
+COPY . .
+
+# Enforce strict ee/ boundary: delete proprietary ee/ directories and generate minimal
+# build-stage-only no-op stubs solely inside the Docker builder container.
+RUN <<'EOF'
+set -eu
+rm -rf src/ee src/app/ee
+node <<'NODE'
+const fs = require("fs");
+const path = require("path");
+const writeStub = (relPath, content) => {
+  const fullPath = path.join(process.cwd(), relPath);
+  fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+  fs.writeFileSync(fullPath, content, "utf8");
+};
+
+writeStub("src/ee/providers/QueryControllerProvider.tsx", `"use client";
+import type { ReactNode } from "react";
+
+export function QueryControllerProvider({ children }: { children: ReactNode }) {
+  return <>{children}</>;
+}
+`);
+
+writeStub("src/ee/sections/SearchUI.tsx", `"use client";
+import type { MinimalOnyxDocument } from "@/lib/search/types";
+
+export interface SearchResultsProps {
+  onDocumentClick: (doc: MinimalOnyxDocument) => void;
+}
+
+export default function SearchUI(_props: SearchResultsProps) {
+  return null;
+}
+`);
+
+writeStub("src/ee/lib/search/svc.ts", `import type {
+  BaseFilters,
+  SearchFlowClassificationResponse,
+  SearchFullResponse,
+  SearchHistoryResponse,
+} from "@/lib/search/types";
+
+export async function classifyQuery(
+  _query: string,
+  _signal?: AbortSignal
+): Promise<SearchFlowClassificationResponse> {
+  return { is_search_flow: false };
+}
+
+export async function searchDocuments(
+  _query: string,
+  _options?: {
+    filters?: BaseFilters;
+    numHits?: number;
+    includeContent?: boolean;
+    signal?: AbortSignal;
+  }
+): Promise<SearchFullResponse> {
+  return { all_executed_queries: [], search_docs: [] };
+}
+
+export async function fetchSearchHistory(_options?: {
+  limit?: number;
+  filterDays?: number;
+  signal?: AbortSignal;
+}): Promise<SearchHistoryResponse> {
+  return { search_queries: [] };
+}
+`);
+
+writeStub("src/app/ee/admin/standard-answer/hooks.ts", `import type { StandardAnswer, StandardAnswerCategory } from "@/lib/types";
+
+export const useStandardAnswerCategories = () => ({
+  data: [] as StandardAnswerCategory[] | undefined,
+  error: undefined as Error | undefined,
+  isLoading: false,
+  isValidating: false,
+  mutate: async () => undefined as StandardAnswerCategory[] | undefined,
+  refreshStandardAnswerCategories: async () =>
+    undefined as StandardAnswerCategory[] | undefined,
+});
+
+export const useStandardAnswers = () => ({
+  data: [] as StandardAnswer[] | undefined,
+  error: undefined as Error | undefined,
+  isLoading: false,
+  isValidating: false,
+  mutate: async () => undefined as StandardAnswer[] | undefined,
+  refreshStandardAnswers: async () => undefined as StandardAnswer[] | undefined,
+});
+`);
+
+writeStub("src/ee/views/admin/HooksPage/index.tsx", `"use client";
+
+export default function HooksPage() {
+  return null;
+}
+`);
+
+writeStub("src/app/ee/admin/performance/usage/types.ts", `export interface UsageReport {
+  report_name: string;
+  requestor: string | null;
+  time_created: string;
+  period_from: string | null;
+  period_to: string | null;
+}
+`);
+
+// Register a build-stage redirect for /ee/agents/stats/:id -> /app/agents so Next.js
+// typedRoutes keeps full tsc verification enabled after src/app/ee is stripped.
+const nextConfigPath = path.join(process.cwd(), "next.config.js");
+const nextConfigSrc = fs.readFileSync(nextConfigPath, "utf8");
+const redirectsAnchor = "async redirects() {\n    return [";
+if (nextConfigSrc.includes(redirectsAnchor)) {
+  fs.writeFileSync(
+    nextConfigPath,
+    nextConfigSrc.replace(
+      redirectsAnchor,
+      `${redirectsAnchor}\n      { source: "/ee/agents/stats/:id", destination: "/app/agents", permanent: false },`
+    ),
+    "utf8"
+  );
+}
+NODE
+EOF
+
+ENV NEXT_PRIVATE_STANDALONE=true \
+    NEXT_TELEMETRY_DISABLED=1 \
+    ENABLE_PAID_ENTERPRISE_EDITION_FEATURES="false" \
+    NEXT_PUBLIC_ENABLE_PAID_EE_FEATURES="false" \
+    NEXT_PUBLIC_CLOUD_ENABLED="false"
+
+ARG NEXT_PUBLIC_THEME
+ENV NEXT_PUBLIC_THEME=${NEXT_PUBLIC_THEME}
+
+ARG NEXT_PUBLIC_DISABLE_LOGOUT
+ENV NEXT_PUBLIC_DISABLE_LOGOUT=${NEXT_PUBLIC_DISABLE_LOGOUT}
+
+ARG NEXT_PUBLIC_CUSTOM_REFRESH_URL
+ENV NEXT_PUBLIC_CUSTOM_REFRESH_URL=${NEXT_PUBLIC_CUSTOM_REFRESH_URL}
+
+ARG NEXT_PUBLIC_POSTHOG_KEY
+ARG NEXT_PUBLIC_POSTHOG_HOST
+ENV NEXT_PUBLIC_POSTHOG_KEY=${NEXT_PUBLIC_POSTHOG_KEY} \
+    NEXT_PUBLIC_POSTHOG_HOST=${NEXT_PUBLIC_POSTHOG_HOST}
+
+ARG NEXT_PUBLIC_SENTRY_DSN
+ENV NEXT_PUBLIC_SENTRY_DSN=${NEXT_PUBLIC_SENTRY_DSN}
+
+ARG NEXT_PUBLIC_GTM_ENABLED
+ENV NEXT_PUBLIC_GTM_ENABLED=${NEXT_PUBLIC_GTM_ENABLED}
+
+ARG NEXT_PUBLIC_FORGOT_PASSWORD_ENABLED
+ENV NEXT_PUBLIC_FORGOT_PASSWORD_ENABLED=${NEXT_PUBLIC_FORGOT_PASSWORD_ENABLED}
+
+ARG NEXT_PUBLIC_INCLUDE_ERROR_POPUP_SUPPORT_LINK
+ENV NEXT_PUBLIC_INCLUDE_ERROR_POPUP_SUPPORT_LINK=${NEXT_PUBLIC_INCLUDE_ERROR_POPUP_SUPPORT_LINK}
+
+ARG NEXT_PUBLIC_RECAPTCHA_SITE_KEY
+ENV NEXT_PUBLIC_RECAPTCHA_SITE_KEY=${NEXT_PUBLIC_RECAPTCHA_SITE_KEY}
+
+ARG SENTRY_RELEASE
+ENV SENTRY_RELEASE=${SENTRY_RELEASE}
+
+ARG NODE_OPTIONS
+ARG SKIP_TYPE_CHECK
+ENV SKIP_TYPE_CHECK=${SKIP_TYPE_CHECK}
+
+RUN --mount=type=secret,id=sentry_auth_token \
+    if [ -f /run/secrets/sentry_auth_token ]; then \
+        export SENTRY_AUTH_TOKEN="$(cat /run/secrets/sentry_auth_token)"; \
+    fi && \
+    node tools/prepare-pdf-assets.cjs && \
+    NODE_OPTIONS="${NODE_OPTIONS}" npx next build
+
+
+####################################################################################################
+# Runtime stage (non-root node user, zero ee/)
+####################################################################################################
+FROM ${NODE_RUNTIME_IMAGE} AS runner
+
+LABEL org.opencontainers.image.title="uncode-web" \
+      org.opencontainers.image.description="Uncode MIT-only Next.js web frontend." \
+      org.opencontainers.image.licenses="MIT"
+
+WORKDIR /app
+
+ENV NEXT_TELEMETRY_DISABLED=1 \
+    ENABLE_PAID_ENTERPRISE_EDITION_FEATURES="false" \
+    NEXT_PUBLIC_ENABLE_PAID_EE_FEATURES="false" \
+    NEXT_PUBLIC_CLOUD_ENABLED="false"
+
+COPY --from=builder --chown=node:node /app/public ./public
+COPY --from=builder --chown=node:node /app/.next/standalone ./
+COPY --from=builder --chown=node:node /app/.next/static ./.next/static
+
+ARG NEXT_PUBLIC_THEME
+ENV NEXT_PUBLIC_THEME=${NEXT_PUBLIC_THEME}
+
+ARG NEXT_PUBLIC_DISABLE_LOGOUT
+ENV NEXT_PUBLIC_DISABLE_LOGOUT=${NEXT_PUBLIC_DISABLE_LOGOUT}
+
+ARG NEXT_PUBLIC_CUSTOM_REFRESH_URL
+ENV NEXT_PUBLIC_CUSTOM_REFRESH_URL=${NEXT_PUBLIC_CUSTOM_REFRESH_URL}
+
+ARG NEXT_PUBLIC_POSTHOG_KEY
+ARG NEXT_PUBLIC_POSTHOG_HOST
+ENV NEXT_PUBLIC_POSTHOG_KEY=${NEXT_PUBLIC_POSTHOG_KEY} \
+    NEXT_PUBLIC_POSTHOG_HOST=${NEXT_PUBLIC_POSTHOG_HOST}
+
+ARG WEB_FRAME_PROTECTION_ENABLED
+ENV WEB_FRAME_PROTECTION_ENABLED=${WEB_FRAME_PROTECTION_ENABLED}
+
+ARG NEXT_PUBLIC_SENTRY_DSN
+ENV NEXT_PUBLIC_SENTRY_DSN=${NEXT_PUBLIC_SENTRY_DSN}
+
+ARG NEXT_PUBLIC_GTM_ENABLED
+ENV NEXT_PUBLIC_GTM_ENABLED=${NEXT_PUBLIC_GTM_ENABLED}
+
+ARG NEXT_PUBLIC_FORGOT_PASSWORD_ENABLED
+ENV NEXT_PUBLIC_FORGOT_PASSWORD_ENABLED=${NEXT_PUBLIC_FORGOT_PASSWORD_ENABLED}
+
+ARG NEXT_PUBLIC_INCLUDE_ERROR_POPUP_SUPPORT_LINK
+ENV NEXT_PUBLIC_INCLUDE_ERROR_POPUP_SUPPORT_LINK=${NEXT_PUBLIC_INCLUDE_ERROR_POPUP_SUPPORT_LINK}
+
+ARG NEXT_PUBLIC_RECAPTCHA_SITE_KEY
+ENV NEXT_PUBLIC_RECAPTCHA_SITE_KEY=${NEXT_PUBLIC_RECAPTCHA_SITE_KEY}
+
+ARG SENTRY_RELEASE
+ENV SENTRY_RELEASE=${SENTRY_RELEASE}
+
+ARG ONYX_VERSION=0.0.0-dev
+ENV ONYX_VERSION=${ONYX_VERSION}
+
+ENV HOSTNAME="0.0.0.0"
+
+USER node
+
+CMD ["node", "server.js"]

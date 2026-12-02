@@ -42,6 +42,9 @@ from shared_configs.configs import (
 )
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 from onyx.db.models import Base
+import uncode.branding.models  # noqa: F401
+import uncode.rbac.acl  # noqa: F401
+import uncode.tenancy.models  # noqa: F401
 from celery.backends.database.session import (
     ResultModelBase,  # ty: ignore[unresolved-import]
 )

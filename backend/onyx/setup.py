@@ -42,7 +42,10 @@ from onyx.db.search_settings import (
     update_current_search_settings,
 )
 from onyx.db.swap_index import check_and_perform_index_swap
-from onyx.document_index.factory import get_default_document_index
+from onyx.document_index.factory import (
+    get_default_document_index,
+    is_uncode_lightrag_index_enabled,
+)
 from onyx.document_index.interfaces import DocumentIndex
 from onyx.document_index.opensearch.client import (
     OpenSearchClient,
@@ -139,7 +142,12 @@ def setup_onyx(
         # Ensure the document index is set up correctly. This step is
         # relatively near the end because the document index can take a bit of
         # time to start up.
-        set_new_deployment_vector_quantization(db_session, search_settings)
+        if is_uncode_lightrag_index_enabled():
+            logger.notice(
+                "UNCODE_USE_LIGHTRAG_INDEX is set — skipping OpenSearch vector quantization setup."
+            )
+        else:
+            set_new_deployment_vector_quantization(db_session, search_settings)
 
         logger.notice("Verifying the document index is available.")
         document_index = get_default_document_index(
@@ -406,6 +414,12 @@ def setup_multitenant_onyx() -> None:
     if DISABLE_VECTOR_DB:
         logger.notice(
             "DISABLE_VECTOR_DB is set — skipping multitenant document index setup."
+        )
+        return
+
+    if is_uncode_lightrag_index_enabled():
+        logger.notice(
+            "UNCODE_USE_LIGHTRAG_INDEX is set — skipping OpenSearch multitenant setup."
         )
         return
 

@@ -18,6 +18,10 @@ from sentry_sdk.integrations.fastapi import FastApiIntegration
 from sentry_sdk.integrations.starlette import StarletteIntegration
 from starlette.concurrency import run_in_threadpool
 from starlette.types import Lifespan
+from uncode.branding.router import router as uncode_branding_router
+from uncode.connectors.router import router as uncode_connectors_router
+from uncode.lightrag_bridge.router import router as uncode_query_router
+from uncode.tenancy.middleware import TenantRLSMiddleware
 
 from onyx import __version__
 from onyx.auth.schemas import UserCreate, UserRead, UserUpdate
@@ -232,6 +236,27 @@ file_handlers = [
 setup_uvicorn_logger(shared_file_handlers=file_handlers)
 
 
+def _format_validation_errors(exc: RequestValidationError) -> str:
+    parts: list[str] = []
+    for err in exc.errors()[:3]:
+        raw_input = err.get("input")
+        secret = (
+            raw_input
+            if isinstance(raw_input, str) and len(raw_input) >= 6
+            else None
+        )
+        loc_parts = [
+            "[redacted]" if secret and str(p) == secret else str(p)
+            for p in err.get("loc", ())
+        ]
+        loc = ".".join(loc_parts) or "body"
+        msg = str(err.get("msg", "Invalid value"))
+        if secret and secret in msg:
+            msg = msg.replace(secret, "[redacted]")
+        parts.append(f"{loc}: {msg}")
+    return "; ".join(parts) if parts else "Request validation failed."
+
+
 def validation_exception_handler(_: Request, exc: Exception) -> JSONResponse:
     if not isinstance(exc, RequestValidationError):
         logger.error(
@@ -239,8 +264,8 @@ def validation_exception_handler(_: Request, exc: Exception) -> JSONResponse:
         )
         raise exc
 
-    exc_str = "Request validation failed."
-    logger.warning(exc_str)
+    exc_str = _format_validation_errors(exc)
+    logger.warning("Request validation failed: %s", exc_str)
     # message/status_code/data are kept for existing clients; error_code and
     # detail make the body match every other error the API returns.
     content = {
@@ -701,6 +726,9 @@ def get_application(lifespan_override: Lifespan | None = None) -> FastAPI:
 
     include_router_with_global_prefix_prepended(application, pat_router)
     include_router_with_global_prefix_prepended(application, captcha_router)
+    include_router_with_global_prefix_prepended(application, uncode_branding_router)
+    include_router_with_global_prefix_prepended(application, uncode_connectors_router)
+    include_router_with_global_prefix_prepended(application, uncode_query_router)
 
     if OAUTH_PROVIDER_SETTINGS is not None:
         from onyx.server.oauth_provider.api import router as oauth_provider_user_router
@@ -856,6 +884,7 @@ def get_application(lifespan_override: Lifespan | None = None) -> FastAPI:
         application.add_middleware(latency_logging_middleware, logger=logger)
 
     application.add_middleware(request_id_middleware, prefix="API")
+    application.add_middleware(TenantRLSMiddleware)
 
     # Set endpoint context for per-endpoint DB pool attribution metrics.
     # Must be registered after all routes are added.

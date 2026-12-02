@@ -151,6 +151,19 @@ def _event_pair_is_due(
     return since_last.total_seconds() >= EVENT_PAIR_RETRY_AFTER_FAILURES_SECONDS
 
 
+def _can_retry_initial_unscheduled_pair(
+    cc_pair: ConnectorCredentialPair,
+    last_index_attempt: IndexAttempt,
+    all_recent_errored: bool,
+) -> bool:
+    return (
+        cc_pair.status == ConnectorCredentialPairStatus.INITIAL_INDEXING
+        and last_index_attempt.status
+        in (IndexingStatus.CANCELED, IndexingStatus.INTERRUPTED)
+        and not all_recent_errored
+    )
+
+
 def should_index(
     cc_pair: ConnectorCredentialPair,
     search_settings_instance: SearchSettings,
@@ -282,8 +295,9 @@ def should_index(
         return _event_pair_is_due(cc_pair, last_index_attempt, db_session)
 
     if connector.refresh_freq is None:
-        # print(f"Not indexing cc_pair={cc_pair.id}: refresh_freq is None")
-        return False
+        return _can_retry_initial_unscheduled_pair(
+            cc_pair, last_index_attempt, all_recent_errored
+        )
 
     # if in the "initial" phase, we should always try and kick-off indexing
     # as soon as possible if there is no ongoing attempt. In other words,

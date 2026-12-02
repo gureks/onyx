@@ -10,6 +10,14 @@ import { fetchSS } from "@/lib/utilsSS";
 import { DEFAULT_LOCALE } from "@/i18n/config";
 import { getWebVersion } from "@/lib/app/utils";
 
+function isEeExplicitlyDisabled(): boolean {
+  return (
+    process.env.ENABLE_PAID_ENTERPRISE_EDITION_FEATURES?.toLowerCase() ===
+      "false" ||
+    process.env.NEXT_PUBLIC_ENABLE_PAID_EE_FEATURES?.toLowerCase() === "false"
+  );
+}
+
 export async function fetchStandardSettingsSS(): Promise<Settings | null> {
   try {
     const response = await fetchSS("/settings");
@@ -21,6 +29,9 @@ export async function fetchStandardSettingsSS(): Promise<Settings | null> {
 }
 
 export async function fetchEnterpriseSettingsSS(): Promise<EnterpriseSettings | null> {
+  if (isEeExplicitlyDisabled()) {
+    return null;
+  }
   try {
     const response = await fetchSS("/enterprise-settings");
     if (!response?.ok) return null;
@@ -31,6 +42,9 @@ export async function fetchEnterpriseSettingsSS(): Promise<EnterpriseSettings | 
 }
 
 async function fetchCustomAnalyticsScriptSS(): Promise<string | null> {
+  if (isEeExplicitlyDisabled()) {
+    return null;
+  }
   try {
     const response = await fetchSS(
       "/enterprise-settings/custom-analytics-script"
@@ -43,11 +57,15 @@ async function fetchCustomAnalyticsScriptSS(): Promise<string | null> {
 }
 
 export async function fetchSettingsSS(): Promise<CombinedSettings | null> {
+  const eeDisabled = isEeExplicitlyDisabled();
   const settingsTask = fetchSS("/settings");
-  const enterpriseTask = fetchSS("/enterprise-settings");
-  const analyticsTask = CUSTOM_ANALYTICS_ENABLED
-    ? fetchSS("/enterprise-settings/custom-analytics-script")
-    : Promise.resolve(null);
+  const enterpriseTask = eeDisabled
+    ? Promise.resolve(null)
+    : fetchSS("/enterprise-settings");
+  const analyticsTask =
+    !eeDisabled && CUSTOM_ANALYTICS_ENABLED
+      ? fetchSS("/enterprise-settings/custom-analytics-script")
+      : Promise.resolve(null);
 
   try {
     const [settingsResponse, enterpriseResponse, analyticsResponse] =

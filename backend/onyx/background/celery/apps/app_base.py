@@ -680,6 +680,14 @@ def wait_for_document_index_or_shutdown() -> None:
         logger.info("DISABLE_VECTOR_DB is set — skipping OpenSearch readiness check.")
         return
 
+    from onyx.document_index.factory import is_uncode_lightrag_index_enabled
+
+    if is_uncode_lightrag_index_enabled():
+        logger.info(
+            "UNCODE_USE_LIGHTRAG_INDEX is set — skipping OpenSearch readiness check."
+        )
+        return
+
     # Imported here: opensearchpy costs ~18 MB and not every worker needs it.
     from onyx.document_index.opensearch.client import (
         wait_for_opensearch_with_timeout,

@@ -62,7 +62,10 @@ from onyx.db.user_file import (
     filter_existing_user_file_ids_any_owner,
     sample_ported_user_file_ids,
 )
-from onyx.document_index.factory import get_default_document_index
+from onyx.document_index.factory import (
+    get_default_document_index,
+    is_uncode_lightrag_index_enabled,
+)
 from onyx.document_index.opensearch.new_deployment import (
     set_new_deployment_vector_quantization,
 )
@@ -193,7 +196,12 @@ def _perform_index_swap(
     # Check for and possibly create the index for the new search settings. On a
     # new deployment this creates the first index, for the default model's
     # FUTURE row from the migrations.
-    set_new_deployment_vector_quantization(db_session, new_search_settings)
+    if is_uncode_lightrag_index_enabled():
+        logger.notice(
+            "UNCODE_USE_LIGHTRAG_INDEX is set — skipping OpenSearch vector quantization setup during index swap."
+        )
+    else:
+        set_new_deployment_vector_quantization(db_session, new_search_settings)
     document_index = get_default_document_index(new_search_settings, None)
 
     WAIT_SECONDS = 5

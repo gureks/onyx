@@ -178,6 +178,7 @@ module.exports = {
         "**/src/sections/**/*.test.ts",
         "**/src/components/**/*.test.ts",
         "**/src/views/**/*.test.ts",
+        "**/src/uncode/**/*.test.ts",
         "**/lib/opal/**/*.test.ts",
         "**/tools/oxlint/**/*.test.ts",
         // Add more patterns here as you add more unit tests
@@ -198,6 +199,7 @@ module.exports = {
         "**/src/hooks/**/*.test.tsx",
         "**/src/sections/**/*.test.tsx",
         "**/src/views/**/*.test.tsx",
+        "**/src/uncode/**/*.test.tsx",
         "**/lib/opal/**/*.test.tsx",
         "**/src/i18n/**/*.test.tsx",
         // Add more patterns here as you add more integration tests

@@ -17,6 +17,7 @@ from onyx.configs.constants import (
     OnyxCeleryQueues,
     OnyxCeleryTask,
 )
+from onyx.document_index.factory import is_uncode_lightrag_index_enabled
 from onyx.document_index.opensearch.constants import (
     RESOURCE_CHECK_INTERVAL_SECONDS,
 )
@@ -601,7 +602,7 @@ if ENABLE_CRAFT:
         tasks_to_schedule.append(_sandbox_reconcile_task)
 
 
-if not DISABLE_VECTOR_DB:
+if not DISABLE_VECTOR_DB and not is_uncode_lightrag_index_enabled():
     # Cluster-wide in cloud; never fan this probe out to each tenant.
     _resource_health_task: dict[str, Any] = {
         "name": f"{ONYX_CLOUD_CELERY_TASK_PREFIX}_monitor-opensearch-resources"
@@ -619,6 +620,20 @@ if not DISABLE_VECTOR_DB:
         beat_cloud_tasks.append(_resource_health_task)
     else:
         tasks_to_schedule.append(_resource_health_task)
+
+if is_uncode_lightrag_index_enabled():
+    tasks_to_schedule.append(
+        {
+            "name": "uncode-lightrag-reconcile-failed-docs",
+            "task": "uncode.lightrag.reconcile_failed_docs",
+            "schedule": timedelta(minutes=5),
+            "options": {
+                "queue": OnyxCeleryQueues.PRIMARY,
+                "priority": OnyxCeleryPriority.LOW,
+                "expires": 300,
+            },
+        }
+    )
 
 
 def generate_cloud_tasks(

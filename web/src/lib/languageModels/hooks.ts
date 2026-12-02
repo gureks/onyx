@@ -1,13 +1,27 @@
 "use client";
 
 import { usePathname } from "@opal/navigation";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, createContext, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import useSWR, { type KeyedMutator } from "swr";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { isAuthPath } from "@/lib/auth/paths";
 import { useActiveAgent } from "@/lib/agents/hooks";
+import * as UserProviderModule from "@/providers/UserProvider";
+
+const FallbackUserContext = createContext<UserProviderModule.UserContextType | null>(
+  null
+);
+
+function useFallbackOptionalUser(): UserProviderModule.UserContextType | null {
+  return useContext(FallbackUserContext);
+}
+
+const useOptionalUser =
+  typeof UserProviderModule.useOptionalUser === "function"
+    ? UserProviderModule.useOptionalUser
+    : useFallbackOptionalUser;
 import {
   LLMProviderDescriptor,
   LLMProviderName,
@@ -358,13 +372,15 @@ function enrichViews(
  * that also carries the global defaults. Those are exposed as returned.
  */
 function useLanguageModelsRequest(agentId?: number) {
-  // No chat on /auth/* routes, where an unauthenticated caller would 403.
+  // No chat on /auth/* routes or when signed out, where an unauthenticated caller would 403.
   const onAuthPath = isAuthPath(usePathname());
-  const url = onAuthPath
-    ? null
-    : agentId !== undefined
-      ? SWR_KEYS.llmProvidersForAgent(agentId)
-      : SWR_KEYS.llmProviders;
+  const userCtx = useOptionalUser();
+  const url =
+    onAuthPath || (userCtx !== null && !userCtx.user)
+      ? null
+      : agentId !== undefined
+        ? SWR_KEYS.llmProvidersForAgent(agentId)
+        : SWR_KEYS.llmProviders;
 
   // `revalidateIfStale` is intentionally left at its default (true), unlike
   // `useAdminLanguageModels` below. Admin edits call `refreshLlmProviderCaches`,

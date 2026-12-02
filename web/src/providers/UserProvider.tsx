@@ -1,6 +1,6 @@
 "use client";
 
-import { useNavigation } from "@opal/navigation";
+import { useNavigation, usePathname } from "@opal/navigation";
 import React, {
   createContext,
   useCallback,
@@ -21,6 +21,7 @@ import {
 import { hasAnyAdminPermission } from "@/lib/permissions/utils";
 import { usePostHog } from "posthog-js/react";
 import { isAuthStatusError } from "@/lib/fetcher";
+import { isAuthPath } from "@/lib/auth/paths";
 import { useSettings } from "@/lib/settings/hooks";
 import { useCurrentUser } from "@/lib/users/hooks";
 import { useAuthTypeMetadata, useTokenRefresh } from "@/lib/auth/hooks";
@@ -87,6 +88,7 @@ export interface UserContextType {
 const UserContext = createContext<UserContextType | undefined>(undefined);
 
 export function UserProvider({ children }: { children: React.ReactNode }) {
+  const onAuthPath = isAuthPath(usePathname());
   const { user: fetchedUser, mutateUser, userError } = useCurrentUser();
   // undefined = in flight. An error counts as resolved, so a failed load fails closed.
   const isUserLoading = fetchedUser === undefined && userError === undefined;
@@ -132,6 +134,10 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
       setMeRetriesExhausted(false);
       return;
     }
+    if (onAuthPath) {
+      setMeRetriesExhausted(true);
+      return;
+    }
     meFirstErrorAtRef.current ??= Date.now();
     if (!isAuthStatusError(userError)) {
       // SWR's backoff owns non-auth retries. Bound only how long we report loading.
@@ -159,7 +165,7 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
       void mutateUser();
     }, delay);
     return () => clearTimeout(timeoutId);
-  }, [userError, mutateUser]);
+  }, [userError, mutateUser, onAuthPath]);
 
   const awaitingMe = fetchedUser === undefined && !meRetriesExhausted;
   const userResolution: UserResolution = awaitingMe
@@ -367,6 +373,10 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
       {children}
     </UserContext.Provider>
   );
+}
+
+export function useOptionalUser(): UserContextType | null {
+  return useContext(UserContext) ?? null;
 }
 
 export function useUser() {

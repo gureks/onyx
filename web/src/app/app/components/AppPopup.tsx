@@ -20,10 +20,15 @@ const ALL_USERS_INITIAL_POPUP_FLOW_COMPLETED =
 
 const CustomLogoHeaderIcon = ({ className, size = 24 }: IconProps) => {
   const t = useTranslations("chat.popup");
+  const { logoUrl } = useSettings();
+
+  if (!logoUrl) {
+    return <SvgOnyxLogo size={size} className={className} />;
+  }
 
   return (
     <img
-      src="/api/enterprise-settings/logo"
+      src={logoUrl}
       alt={t("logoIcon.alt")}
       style={{ width: size, height: size, objectFit: "contain" }}
       className={className}
@@ -61,7 +66,7 @@ export function AppPopup() {
   const hasApplicationName = Boolean(
     settings.enterprise?.application_name?.trim()
   );
-  const hasCustomLogo = Boolean(settings.enterprise?.use_custom_logo);
+  const hasCustomLogo = Boolean(settings.logoUrl);
   const logoDisplayStyle = settings.enterprise?.logo_display_style;
 
   // Header icon rules:

@@ -1,14 +1,16 @@
 "use client";
 
-import { NavLink } from "@opal/navigation";
+import { NavLink, useNavigation } from "@opal/navigation";
 import AuthFlowContainer from "@/components/auth/AuthFlowContainer";
-import { REGISTRATION_URL } from "@/lib/constants";
 import { Button } from "@opal/components";
 import { SvgImport } from "@opal/icons";
 import { useTranslations } from "next-intl";
+import { useSettings } from "@/lib/settings/hooks";
 
 export default function Page() {
   const t = useTranslations("auth");
+  const navigation = useNavigation();
+  const { appName } = useSettings();
 
   return (
     <AuthFlowContainer>
@@ -17,15 +19,15 @@ export default function Page() {
           {t("createAccount.heading.title")}
         </h2>
         <p className="text-text-700 max-w-md text-center">
-          {t("createAccount.notFound.description")}
+          {t("createAccount.notFound.description", { appName })}
         </p>
         <ul className="list-disc text-start text-text-600 w-full ps-6 mx-auto">
-          <li>{t("createAccount.inviteOption.text")}</li>
-          <li>{t("createAccount.createTeamOption.text")}</li>
+          <li>{t("createAccount.inviteOption.text", { appName })}</li>
+          <li>{t("createAccount.createTeamOption.text", { appName })}</li>
         </ul>
         <div className="flex justify-center">
           <Button
-            href={`${REGISTRATION_URL}/register`}
+            {...navigation.linkTo("/auth/signup")}
             width="full"
             icon={SvgImport}
           >

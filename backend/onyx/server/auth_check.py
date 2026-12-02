@@ -3,6 +3,11 @@ from typing import cast
 from fastapi import FastAPI
 from fastapi.dependencies.models import Dependant
 from starlette.routing import BaseRoute
+from uncode.auth.dependencies import (
+    get_current_uncode_user,
+    get_uncode_rls_session,
+)
+from uncode.branding.router import require_branding_org
 
 from onyx.auth.users import (
     current_chat_accessible_user,
@@ -108,6 +113,8 @@ PUBLIC_ENDPOINT_SPECS = [
     # craft webapp proxy — access enforced per-session via sharing_scope in handler
     ("/build/sessions/{session_id}/webapp", {"GET"}),
     ("/build/sessions/{session_id}/webapp/{path:path}", {"GET"}),
+    # Uncode public branding lookup (domain or org_id before login)
+    ("/uncode/branding/public", {"GET"}),
 ]
 
 
@@ -188,6 +195,9 @@ def check_router_auth(
                     or depends_fn == control_plane_dep
                     or depends_fn == current_cloud_superuser
                     or depends_fn == verify_scim_token
+                    or depends_fn == require_branding_org
+                    or depends_fn == get_current_uncode_user
+                    or depends_fn == get_uncode_rls_session
                     or _is_require_permission_dependency(depends_fn)
                     or _is_websocket_auth_dependency(depends_fn)
                 ):

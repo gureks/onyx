@@ -1,7 +1,9 @@
 "use client";
 
+import { usePathname } from "@opal/navigation";
 import useSWR, { type KeyedMutator } from "swr";
 import { errorHandlingFetcher } from "@/lib/fetcher";
+import { isAuthPath } from "@/lib/auth/paths";
 import { User } from "@/lib/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
 
@@ -39,10 +41,11 @@ export function useCurrentUser(): {
   /** The error thrown by the fetcher, if any. */
   userError: (Error & { status?: number }) | undefined;
 } {
+  const onAuthPath = isAuthPath(usePathname());
   const { data, isLoading, mutate, error } = useSWR<
     User | null,
     Error & { status?: number }
-  >(SWR_KEYS.me, errorHandlingFetcher, {
+  >(onAuthPath ? null : SWR_KEYS.me, errorHandlingFetcher, {
     revalidateOnFocus: false,
     revalidateOnReconnect: false,
     revalidateIfStale: false,

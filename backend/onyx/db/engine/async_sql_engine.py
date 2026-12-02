@@ -6,6 +6,7 @@ from typing import Any, AsyncContextManager
 
 from sqlalchemy import event, pool
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
+from uncode.tenancy.rls import register_rls_session_hooks
 
 from onyx.configs.app_configs import (
     POSTGRES_API_SERVER_POOL_OVERFLOW,
@@ -98,6 +99,7 @@ def _build_async_engine(spec: ShardSpec) -> AsyncEngine:
         )
 
     engine = create_async_engine(connection_string, **engine_kwargs)
+    register_rls_session_hooks(engine.sync_engine)
 
     if USE_IAM_AUTH:
         # Bound to this shard's coordinates: an RDS IAM token is only valid for the
